@@ -136,9 +136,71 @@ Notes:
     xUnit tests were missing `using Xunit;`.
 11. PostgreSQL connection exhaustion — see environment notes above.
 
+## Computation engine milestone — COMPLETE and verified (2026-12-08)
+
+### What was built
+- Real C++20 Monte Carlo worker (`compute-engine/`): splitmix64 RNG with
+  independent per-thread streams (`seed + golden_ratio * (i+1)`), exact
+  sample partitioning across threads (remainder to earliest threads),
+  OpenMP reduction, monotonic-clock timing, RAII/no raw owning pointers.
+  Sequential, multithreaded, and distributed modes share one code path;
+  mode is provenance in the RESULT record.
+- Structured stdout: CONFIG line, bounded PROGRESS lines (at most one per
+  5% + final 100%, monotonic, ends at exactly the total), one RESULT line
+  with all fields the task-result contract requires (plus mode/workerId;
+  `attempt` is the orchestrator's to add). Every stdout line verified to
+  parse as JSON. Diagnostics to stderr; exit 2 on invalid arguments,
+  1 on other failures.
+- CLI validation aligned with Django caps (samples ≤ 1e9, threads ≤ 16);
+  rejects non-numeric/negative seeds and samples (incl. the `stoull`
+  wrap-around for "-1"), zero threads, SEQUENTIAL with threads > 1,
+  samples above the limit. Error messages are descriptive (raw
+  `stoull`/`stoi` messages wrapped).
+- `COMPUTE_WORKER_NATIVE_ARCH` CMake option (default ON): `-march=native`
+  is worth ~5x on the splitmix64 hot loop here (10M sequential ~36 ms
+  portable vs ~7 ms native, verified with a standalone variant test —
+  the worker's chunked/OpenMP structure adds <1 ms). Safe here because
+  the image is built on the machine that runs it; disable for a portable
+  binary. Dockerfile already runs `ctest` in its build stage.
+- Example Kubernetes Jobs (`infrastructure/kubernetes/jobs/`):
+  sequential (1M, seed 42) and multithreaded (10M, seed 43 = base +
+  partition 1). `restartPolicy: Never`, `backoffLimit: 2`,
+  `activeDeadlineSeconds: 300`, non-root + seccomp + dropped caps +
+  read-only rootfs, CPU limits scaled with threads (1000m for 1 thread,
+  2000m for 4). Kustomize renders both; structural checks pass.
+- Benchmark harness `benchmarks/monte-carlo-local.sh` + raw RESULT
+  records (`benchmarks/monte-carlo-local-results.ndjson` native,
+  `benchmarks/monte-carlo-portable-results.ndjson` portable).
+
+### Verification results (real counts)
+- C++ `ctest`: **2/2 passed** (`config_tests`, `monte_carlo_tests`),
+  repeated 4x consecutively after the final fix.
+- Live runs: sequential and multithreaded at 1M/10M/50M/1B samples;
+  Pi accurate in all runs (abs error < 0.0025 at 1M, < 0.00005 at 1B).
+- Invalid inputs verified by hand: 6 cases, all exit 2 with a
+  descriptive stderr message.
+- Benchmark medians, native build: 1M seq 1 ms / 4T 2 ms; 10M 7 / 4 ms;
+  50M 37 / 53 ms; 1B 739 / 616 ms (speedup 1.20x at 1B). Sequential
+  numbers are stable; multithreaded medians are NOT reproducible on
+  this VM (50M 4T trials ranged 15–75 ms) — the cell is a shared
+  ~1.5-CPU quota, so 4 threads contend for ~1.5 cores and the 1.2x at
+  1B sits just under that 1.5x ceiling. Mac measurement is the one
+  that counts. Full analysis in `docs/compute-engine.md`.
+
+### Bugs found and fixed during verification
+1. Progress stream could go non-monotonic: fetch_add order is not
+   lock-acquisition order, so a thread holding a stale completion count
+   could report after a newer one. Fixed with a `done > reported`
+   watermark guard; the test now repeats the progress scenario 20x.
+2. Raw `stoull`/`stoi` exception messages (`error: stoull`) leaked to
+   stderr for non-numeric input — now wrapped in descriptive messages.
+3. Duration truncated to whole ms, so sub-ms tasks reported 0 ms —
+   now rounded (1 ms minimum for a completed task).
+
 ## Milestones
 
 - Foundation (Django + Kubernetes + NATS + frontend shell): **complete**.
+- Computation engine (C++ Monte Carlo worker): **complete**.
 - Orchestration (Rust + K8s Jobs + C++ workers): not started.
 - Telemetry (SignalR live progress): not started.
 - Frontend polish + benchmarks: not started.
@@ -148,6 +210,15 @@ Notes:
 - No live Kubernetes cluster in this VM — manifests, Dockerfiles, and
   Compose file are authored and YAML-validated only.
 - `docker compose up` never ran here (no Docker).
+- The C++ worker Docker image has never been built (no Docker); the
+  Dockerfile is authored and runs `ctest` in its build stage.
+- No live Kubernetes Job run of the C++ worker: example Job manifests
+  are kustomize-rendered and structurally checked only.
+- C++ multithreaded speedups measured here are capped by this VM's
+  shared ~1.5-CPU cell and are not representative of the Mac; the
+  final benchmark pass must re-measure there.
+- Mandelbrot rendering is not implemented (secondary workload,
+  deferred — see `docs/compute-engine.md`).
 - .NET `dotnet test` never completed here (testhost connection timeout).
 - The 3 .NET xUnit tests compile but have not executed.
 - k3d/kind cluster creation + `deploy.sh` never ran (no Docker).

@@ -13,6 +13,11 @@ std::string require_value(int argc, char** argv, int& i, const std::string& flag
 }
 
 std::uint64_t parse_u64(const std::string& value, const std::string& flag) {
+    // std::stoull accepts a leading '-' and wraps; reject negatives outright
+    // so "--samples -1" and "--seed -1" fail instead of silently wrapping.
+    if (!value.empty() && value[0] == '-') {
+        throw std::invalid_argument("invalid integer for " + flag + ": " + value);
+    }
     try {
         size_t used = 0;
         unsigned long long parsed = std::stoull(value, &used);
@@ -20,6 +25,8 @@ std::uint64_t parse_u64(const std::string& value, const std::string& flag) {
             throw std::invalid_argument("invalid integer for " + flag + ": " + value);
         }
         return static_cast<std::uint64_t>(parsed);
+    } catch (const std::invalid_argument&) {
+        throw std::invalid_argument("invalid integer for " + flag + ": " + value);
     } catch (const std::out_of_range&) {
         throw std::invalid_argument("integer out of range for " + flag + ": " + value);
     }
@@ -33,6 +40,8 @@ int parse_int(const std::string& value, const std::string& flag) {
             throw std::invalid_argument("invalid integer for " + flag + ": " + value);
         }
         return parsed;
+    } catch (const std::invalid_argument&) {
+        throw std::invalid_argument("invalid integer for " + flag + ": " + value);
     } catch (const std::out_of_range&) {
         throw std::invalid_argument("integer out of range for " + flag + ": " + value);
     }
