@@ -1,0 +1,109 @@
+# PostgreSQL 16 for the Django control plane.
+# Local cluster only: a single replica with a hostPath-backed PVC via the
+# cluster's default storage class (k3d/kind provide one).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-credentials
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: postgres
+type: Opaque
+stringData:
+  # Dev-only placeholders. Replace via `kubectl create secret` or sealed
+  # secrets before any shared deployment.
+  POSTGRES_USER: computeforge
+  POSTGRES_PASSWORD: computeforge-dev-password
+  POSTGRES_DB: computeforge
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: postgres
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: computeforge
+        app.kubernetes.io/component: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: POSTGRES_DB
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "computeforge", "-d", "computeforge"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "computeforge", "-d", "computeforge"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

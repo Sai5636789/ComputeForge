@@ -1,0 +1,67 @@
+# Next.js frontend. Serves the dashboard; the browser calls the Django API
+# directly at NEXT_PUBLIC_API_URL, so the frontend pod needs no API proxy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: computeforge
+        app.kubernetes.io/component: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: computeforge/frontend:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NEXT_PUBLIC_API_URL
+              value: "http://localhost:8000"
+          ports:
+            - containerPort: 3000
+              name: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 20
+            periodSeconds: 10

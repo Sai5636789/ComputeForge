@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+/*
+ * ComputeForge design tokens — distilled from the research in
+ * docs/DESIGN_REFERENCES.md (Grafana charcoal, Linear depth, Vercel
+ * status patterns). Every value is a deliberate choice; components must
+ * use these tokens, never hardcoded hex.
+ */
+@theme {
+  --font-sans: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Canvas & surfaces */
+  --color-cf-bg: #111217;
+  --color-cf-surface: #181b1f;
+  --color-cf-surface-raised: #202226;
+  --color-cf-surface-hover: #2a2d33;
+  --color-cf-border: #2c3235;
+  --color-cf-border-strong: #3f3f46;
+
+  /* Text */
+  --color-cf-text: #ededed;
+  --color-cf-text-secondary: #a1a1aa;
+  --color-cf-text-muted: #8e8e9a;
+  --color-cf-text-faint: #71717a;
+
+  /* Accent — one family only: blue + cyan */
+  --color-cf-accent: #5794f2;
+  --color-cf-accent-hover: #6ea3f5;
+  --color-cf-accent-cyan: #22d3ee;
+  --color-cf-accent-soft: rgba(87, 148, 242, 0.12);
+
+  /* Status — one hue per state, always paired with a label/icon */
+  --color-cf-success: #73bf69;
+  --color-cf-success-bg: rgba(115, 191, 105, 0.12);
+  --color-cf-running: #38bdf8;
+  --color-cf-running-bg: rgba(56, 189, 248, 0.12);
+  --color-cf-queued: #a1a1aa;
+  --color-cf-warning: #fbbf24;
+  --color-cf-warning-bg: rgba(251, 191, 36, 0.12);
+  --color-cf-error: #f2495c;
+  --color-cf-error-bg: rgba(242, 73, 92, 0.12);
+  --color-cf-cancelled: #71717a;
+
+  /* Log viewer */
+  --color-cf-log-bg: #0a0a0a;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-cf-bg);
+  color: var(--color-cf-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular numerals for metrics */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thin scrollbars to match the chrome */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-cf-border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-cf-border-strong);
+  border-radius: 4px;
+}

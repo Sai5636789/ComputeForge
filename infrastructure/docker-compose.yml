@@ -1,0 +1,75 @@
+# ComputeForge — local development stack (Mac).
+# Kubernetes is the target runtime; this Compose file is the fast local
+# path for developing the Django API, frontend, and event flow without a
+# cluster. Run: docker compose -f infrastructure/docker-compose.yml up --build
+name: computeforge
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: computeforge
+      POSTGRES_PASSWORD: computeforge-dev-password
+      POSTGRES_DB: computeforge
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U computeforge -d computeforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  django:
+    build:
+      context: ../api-gateway
+      dockerfile: Dockerfile
+    environment:
+      DJANGO_DEBUG: "true"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,django"
+      DATABASE_URL: "postgres://computeforge:computeforge-dev-password@postgres:5432/computeforge"
+      NATS_URL: "nats://nats:4222"
+      DJANGO_SECRET_KEY: "change-me-to-a-long-random-string"
+      JWT_SECRET_KEY: "change-me-to-a-long-random-string"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+    environment:
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - django
+
+volumes:
+  postgres-data:
+  nats-data:

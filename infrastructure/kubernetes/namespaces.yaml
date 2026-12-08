@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: computeforge-workers
+  labels:
+    app.kubernetes.io/part-of: computeforge

@@ -1,0 +1,123 @@
+# Django API gateway (control plane).
+# Migrations run in an init container so the deployment only starts once
+# the schema is current. Served by gunicorn behind a ClusterIP service;
+# the frontend reaches it through the cluster ingress / port-forward.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: django-config
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: api-gateway
+data:
+  DJANGO_DEBUG: "false"
+  DJANGO_ALLOWED_HOSTS: "django,localhost,127.0.0.1"
+  DATABASE_URL: "postgres://computeforge:computeforge-dev-password@postgres:5432/computeforge"
+  NATS_URL: "nats://nats:4222"
+  NATS_STREAM_JOBS: "COMPUTE_JOBS"
+  NATS_STREAM_EVENTS: "COMPUTE_EVENTS"
+  WORKER_NAMESPACE: "computeforge-workers"
+  SYSTEM_NAMESPACE: "computeforge-system"
+  WORKER_IMAGE: "computeforge/worker:latest"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: django-secrets
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: api-gateway
+type: Opaque
+stringData:
+  # Dev-only placeholders. Replace before any shared deployment.
+  DJANGO_SECRET_KEY: "change-me-to-a-long-random-string"
+  JWT_SECRET_KEY: "change-me-to-a-long-random-string"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: django
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: api-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: api-gateway
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: django
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: api-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: api-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: computeforge
+        app.kubernetes.io/component: api-gateway
+    spec:
+      initContainers:
+        - name: migrate
+          image: computeforge/api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "manage.py", "migrate", "--noinput"]
+          envFrom:
+            - configMapRef:
+                name: django-config
+            - secretRef:
+                name: django-secrets
+      containers:
+        - name: django
+          image: computeforge/api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - gunicorn
+            - "config.wsgi:application"
+            - "--bind"
+            - "0.0.0.0:8000"
+            - "--workers"
+            - "2"
+            - "--timeout"
+            - "60"
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: django-config
+            - secretRef:
+                name: django-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10

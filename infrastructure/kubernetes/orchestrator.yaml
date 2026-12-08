@@ -1,0 +1,92 @@
+# Rust orchestrator — watches NATS job commands and provisions C++ workers
+# as Kubernetes Jobs in the computeforge-workers namespace.
+# RBAC is deliberately narrow: the orchestrator may manage Jobs and read
+# Pods in the worker namespace only, and may read (not create) Jobs
+# cluster-wide for status lookups it does not yet need.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orchestrator
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: orchestrator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: orchestrator-workers
+  namespace: computeforge-workers
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: orchestrator
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: orchestrator-workers
+  namespace: computeforge-workers
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: orchestrator
+subjects:
+  - kind: ServiceAccount
+    name: orchestrator
+    namespace: computeforge-system
+roleRef:
+  kind: Role
+  name: orchestrator-workers
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orchestrator
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: orchestrator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: orchestrator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: computeforge
+        app.kubernetes.io/component: orchestrator
+    spec:
+      serviceAccountName: orchestrator
+      containers:
+        - name: orchestrator
+          image: computeforge/orchestrator:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NATS_URL
+              value: "nats://nats:4222"
+            - name: WORKER_NAMESPACE
+              value: "computeforge-workers"
+            - name: WORKER_IMAGE
+              value: "computeforge/worker:latest"
+            - name: MAX_CONCURRENT_JOBS
+              value: "4"
+            - name: RUST_LOG
+              value: "computeforge_orchestrator=info"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

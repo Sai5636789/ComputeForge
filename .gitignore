@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Rust
+target/
+Cargo.lock
+**/*.rs.bk
+
+# C++
+build/
+cmake-build-*/
+*.o
+*.a
+*.so
+CMakeCache.txt
+CMakeFiles/
+Makefile
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Django
+*.log
+media/
+staticfiles/
+db.sqlite3
+local_settings.py
+
+# Kubernetes / secrets
+*.key
+*.pem
+secrets/
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Misc
+*.tmp
+*.bak
