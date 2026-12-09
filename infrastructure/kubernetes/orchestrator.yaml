@@ -81,8 +81,31 @@ spec:
               value: "computeforge/worker:latest"
             - name: MAX_CONCURRENT_JOBS
               value: "4"
+            - name: MAX_ACTIVE_PODS
+              value: "16"
+            - name: MAX_CPU_MILLICORES
+              value: "8000"
+            - name: MAX_MEMORY_MIB
+              value: "8192"
+            - name: HEALTH_PORT
+              value: "8081"
             - name: RUST_LOG
               value: "computeforge_orchestrator=info"
+          ports:
+            - name: health
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 5
           resources:
             requests:
               cpu: 100m

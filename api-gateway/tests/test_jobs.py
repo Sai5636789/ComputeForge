@@ -139,15 +139,35 @@ def test_illegal_transition_is_rejected(user):
         job.transition_to("COMPLETED")
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_failed_nats_publish_goes_to_outbox(user):
-    """With NATS unreachable, submission still succeeds and is recoverable."""
+    """With NATS unreachable, submission still succeeds and is recoverable.
+
+    Uses a real transaction so the on_commit publish actually fires.
+    """
     with override_settings(NATS_URL="nats://127.0.0.1:4999"):
         client = auth_client(user)
         response = client.post("/api/v1/jobs", VALID_JOB, format="json")
         assert response.status_code == 201, response.data
         assert response.data["status"] == "QUEUED"
     assert OutboxEvent.objects.filter(status="PENDING").count() == 1
+
+
+@pytest.mark.django_db
+def test_job_submit_is_not_published_before_commit(user):
+    """Regression: JOB_SUBMITTED must not go out before the job row
+    commits, or the orchestrator's lifecycle events can arrive while the
+    consumer still cannot see the job (and are then skipped as unknown).
+
+    Under a test transaction the on_commit callback never fires, so a
+    publish that ran inside the transaction would still write the
+    outbox row — asserting zero rows proves it is deferred past commit.
+    """
+    with override_settings(NATS_URL="nats://127.0.0.1:4999"):
+        client = auth_client(user)
+        response = client.post("/api/v1/jobs", VALID_JOB, format="json")
+        assert response.status_code == 201, response.data
+        assert OutboxEvent.objects.filter(status="PENDING").count() == 0
 
 
 @pytest.mark.django_db
