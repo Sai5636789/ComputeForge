@@ -123,7 +123,16 @@ class JobViewSet(viewsets.ModelViewSet):
                     for t in tasks
                 ],
             })
-            publish_or_outbox(settings.NATS_SUBJECT_JOB_SUBMIT, event, job)
+            # Publish only AFTER the job row commits. Publishing inside
+            # the transaction lets the orchestrator consume JOB_SUBMITTED
+            # and emit lifecycle events for a row the consumer cannot see
+            # yet; the consumer then permanently skips those events as
+            # "unknown job" and the job stalls in QUEUED forever.
+            transaction.on_commit(
+                lambda: publish_or_outbox(
+                    settings.NATS_SUBJECT_JOB_SUBMIT, event, job
+                )
+            )
             job.transition_to("QUEUED")
             record_event(job, "JOB_QUEUED", {"taskCount": len(tasks)})
         return Response(JobSerializer(job).data, status=status.HTTP_201_CREATED)
@@ -191,7 +200,14 @@ class JobViewSet(viewsets.ModelViewSet):
                     for t in tasks
                 ],
             })
-            publish_or_outbox(settings.NATS_SUBJECT_JOB_SUBMIT, event, job)
+            # Same commit ordering as create(): publish only after the
+            # new job row commits, or the orchestrator's lifecycle events
+            # can arrive before the consumer can see the job.
+            transaction.on_commit(
+                lambda: publish_or_outbox(
+                    settings.NATS_SUBJECT_JOB_SUBMIT, event, job
+                )
+            )
             job.transition_to("QUEUED")
             record_event(job, "JOB_QUEUED", {"taskCount": len(tasks)})
         return Response(JobSerializer(job).data, status=status.HTTP_201_CREATED)
