@@ -37,14 +37,18 @@ async function refreshAccess(): Promise<string | null> {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  base: string = API_URL,
+): Promise<T> {
   const doFetch = async (token: string | null) => {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       ...((init.headers as Record<string, string> | undefined) ?? {}),
     };
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    return fetch(`${API_URL}${path}`, { ...init, headers });
+    return fetch(`${base}${path}`, { ...init, headers });
   };
 
   let token = useAuthStore.getState().access;

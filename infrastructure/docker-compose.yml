@@ -57,18 +57,63 @@ services:
       sh -c "python manage.py migrate --noinput &&
              python manage.py runserver 0.0.0.0:8000"
 
+  # Django lifecycle consumer: applies orchestrator events to job records.
+  django-consumer:
+    build:
+      context: ../api-gateway
+      dockerfile: Dockerfile
+    environment:
+      DJANGO_DEBUG: "true"
+      DATABASE_URL: "postgres://computeforge:computeforge-dev-password@postgres:5432/computeforge"
+      NATS_URL: "nats://nats:4222"
+      DJANGO_SECRET_KEY: "change-me-to-a-long-random-string"
+      JWT_SECRET_KEY: "change-me-to-a-long-random-string"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      django:
+        condition: service_started
+    command: ["python", "manage.py", "consume_events"]
+
+  telemetry:
+    build:
+      context: ../telemetry-service
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_URLS: "http://+:5000"
+      Nats__Url: "nats://nats:4222"
+      Django__BaseUrl: "http://django:8000"
+      Orchestrator__BaseUrl: "http://orchestrator:8081"
+      JWT_SECRET_KEY: "change-me-to-a-long-random-string"
+      TELEMETRY_SERVICE_USER_EMAIL: "telemetry@computeforge.local"
+      TELEMETRY_SERVICE_USER_PASSWORD: "change-me-to-a-long-random-string"
+      Frontend__Origins__0: "http://127.0.0.1:3000"
+      Frontend__Origins__1: "http://localhost:3000"
+    ports:
+      - "5000:5000"
+    depends_on:
+      nats:
+        condition: service_healthy
+      django:
+        condition: service_started
+
   frontend:
     build:
       context: ../frontend
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+        NEXT_PUBLIC_TELEMETRY_URL: http://127.0.0.1:5000
     environment:
       NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_TELEMETRY_URL: http://127.0.0.1:5000
     ports:
       - "3000:3000"
     depends_on:
       - django
+      - telemetry
 
 volumes:
   postgres-data:

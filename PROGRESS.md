@@ -285,12 +285,105 @@ Notes:
    signature** (leftover parameter list); caught immediately by
    `cargo test` failing to compile, fixed before any run.
 
+## Telemetry (C# + SignalR + live dashboard) — complete + verified 2026-12-08 ~06:05 EST
+
+ASP.NET Core .NET 10 telemetry service (`telemetry-service/`): Web API,
+DI, config, structured logging, health checks, BackgroundService,
+SignalR hub `/hubs/telemetry`, official NATS .NET client, xUnit tests.
+Independent durable NATS consumer (`telemetry-events` on
+`COMPUTE_EVENTS`, DeliverPolicy.New, explicit ack, MaxDeliver 5):
+bounded processing, reconnection, event-ID dedup, no ordering
+assumption, poison messages acked + logged. Aggregation from real
+sample counts (never averaged percentages); recovery from Django's
+authoritative records after restart (service-user seeding; in-memory
+projections are not durable storage). SignalR hub with Django-JWT
+ownership validation (rejects unauthorized subscriptions with a
+HubException; header-only auth, LongPolling transport — see below).
+Telemetry APIs: `/health`, `/api/v1/telemetry/jobs/{jobId}`,
+`/timeline`, `/summary`, `/alerts`, plus `/api/v1/telemetry/cluster`
+(orchestrator health proxy). Alerts for job/task failure, timeout,
+retry exhaustion, prolonged pending, missing result, worker
+termination — deduplicated by source event id and per-episode sweep
+keys. Frontend: SignalR client lib + live job hook (REST snapshot +
+SignalR pushes into one React Query cache, polling only as fallback),
+overview cluster-health strip + alerts strip, job detail (Live pill,
+sample-count progress hero, live task cards, timeline with elapsed
+time per step, result panel + JSON download, per-job alerts),
+Workers, Benchmarks (measured numbers only), Alerts pages; app-shell
+nav + API/Telemetry/Live status pills. Deployment: ARM64-compatible
+image authored, K8s manifest + kustomization, Compose service (+
+`django-consumer`, which the local stack needs to complete jobs).
+
+Verification: `dotnet build` 0 errors, 0 warnings. `dotnet test`
+UNVERIFIED in this VM (testhost never connects back — same as the
+foundation milestone); the Core logic was verified by a temporary
+console harness (`/tmp/telemetry-harness`, not committed) running
+the xUnit assertions plus store scenarios: 13/13 passed. `next
+build` passes (12 routes). Real-browser render 25/25
+(`~/playwright-check/computeforge-day4.mjs`): login → overview →
+submit → job detail shows live SignalR updates ending in the honest
+FAILED state (`kubernetes_unavailable`), workers/benchmarks/alerts
+pages, cross-user job detail does not leak (error panel, hub 401),
+0 console errors, no `access_token` in any request URL. Live
+integration verified end-to-end with a real submitted job
+(1M samples, 4 workers): Django FAILED with the real reason,
+telemetry tracked it, REST + timeline + summary + cluster + alerts
+all returned real data.
+
+### Bugs found and fixed during verification
+1. **Progress denominator shrank with partial task sets (real).**
+   `JobProjection.RecomputeTotals()` unconditionally overwrote the
+   job total with the sum of created task samples, so a job with 1
+   of 4 tasks created reported 125,000/250,000 (50%) instead of
+   125,000/1,000,000 (12.5%). Fixed: the authoritative job total
+   (from `JOB_SUBMITTED`, `overallTotalSamples`, or the Django seed)
+   is never overwritten; the task-sum is only a fallback while the
+   total is unknown. Pinned by a regression test.
+2. **Alerts lost across restarts (real).** Alerts lived only in
+   memory, so after a telemetry restart an already-failed job showed
+   no alerts even though its `JOB_FAILED` event was still in Django.
+   Fixed: seeding regenerates alerts from the seeded history,
+   deduplicated by source event id.
+3. **Live projections missed tasks and samples (real).** Django
+   records `JOB_SUBMITTED`/`JOB_QUEUED` locally and never publishes
+   them to the events stream, and a job failing at scheduling never
+   gets `TASK_CREATED` events — so a live-only projection showed 0
+   tasks and 0 samples. Fixed: REST and hub loads enrich the
+   projection from Django whenever it has no tasks or no total
+   samples (seeding never overwrites live state).
+4. **.NET loopback connections redirected to the egress proxy
+   (VM quirk, real).** .NET's default socket path for `127.0.0.1`
+   and HttpClient honoring proxy env vars got redirected to the
+   egress proxy, which rejects them. Fixed: service URLs use
+   `localhost` (resolves to `::1`, connects directly) and the
+   HttpClient handlers use `UseProxy = false` plus a
+   `ConnectCallback` dialing plain IPv4 loopback for loopback hosts.
+   Non-loopback hosts connect normally (K8s service DNS unaffected).
+   The same quirk is the likely cause of the `dotnet test` testhost
+   failure.
+5. **SignalR token in URL (real, caught by the render check).**
+   The SSE transport is EventSource-based and cannot send headers,
+   so the JS client put the JWT in the URL as `access_token=`,
+   violating the repo rule (tokens in the Authorization header
+   only). Fixed: LongPolling transport only; verified no
+   `access_token` appears in any request URL.
+
+### Environment incident during this milestone
+The VM restarted at ~05:40 EST on 2026-12-08. All nohup services
+were down and the PostgreSQL cluster data (under `/var`, ephemeral)
+was gone, so the database was recreated from scratch (role +
+database + migrations + test users `day4@computeforge.local` and
+`telemetry@computeforge.local`). The apt replay restored `dotnet`
+10.0.115 and PostgreSQL 16. NATS JetStream data under `~/nats-data`
+survived (streams + 11 messages restored). All repo code is in git
+and was unaffected.
+
 ## Milestones
 
 - Foundation (Django + Kubernetes + NATS + frontend shell): **complete**.
 - Computation engine (C++ Monte Carlo worker): **complete**.
 - Orchestration (Rust + K8s Jobs + C++ workers): **complete**.
-- Telemetry (SignalR live progress): not started.
+- Telemetry (C# + SignalR + live dashboard): **complete**.
 - Frontend polish + benchmarks: not started.
 - Final integration + delivery: not started.
 
@@ -319,7 +412,13 @@ Notes:
 - Mandelbrot rendering is not implemented (secondary workload,
   deferred — see `docs/compute-engine.md`).
 - .NET `dotnet test` never completed here (testhost connection timeout).
-- The 3 .NET xUnit tests compile but have not executed.
+  The 5 xUnit tests (3 telemetry math + 2 projection rules) compile but
+  have not executed via vstest; the same assertions plus store scenarios
+  passed 13/13 via a temporary console harness. Run `dotnet test` on the Mac.
+- SignalR scale-out: the telemetry service holds connections in memory
+  (1 replica for the MVP). Past one replica needs a backplane (Redis)
+  or sticky sessions; not wired. A replica restart is a brief live-update
+  gap (the frontend reconnects and re-fetches), not data loss.
 - k3d/kind cluster creation + `deploy.sh` never ran (no Docker).
 - Frontend `next dev` not used for verification; production
   standalone server was verified instead.

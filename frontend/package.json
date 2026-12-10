@@ -18,11 +18,13 @@
   "dependencies": {
     "@fontsource/inter": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
+    "@microsoft/signalr": "^11.0.0",
     "@tanstack/react-query": "^5.62.0",
     "lucide-react": "^0.469.0",
     "next": "^15.5.29",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "recharts": "^3.11.3",
     "zustand": "^5.0.2"
   },
   "devDependencies": {

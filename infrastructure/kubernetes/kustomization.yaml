@@ -7,6 +7,7 @@ resources:
   - nats.yaml
   - django.yaml
   - orchestrator.yaml
+  - telemetry.yaml
   - frontend.yaml
 
 labels:
