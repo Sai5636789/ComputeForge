@@ -18,22 +18,28 @@ import {
 } from "lucide-react";
 
 import { apiHealth } from "@/lib/api";
+import { useSignalRStore } from "@/lib/signalr";
+import { telemetryHealth } from "@/lib/telemetry";
 import { useAuthStore } from "@/stores/auth-store";
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/jobs", label: "Jobs", icon: Boxes },
   { href: "/jobs/new", label: "New Job", icon: Plus },
-  { href: "/workers", label: "Workers", icon: Cpu, soon: true },
-  { href: "/benchmarks", label: "Benchmarks", icon: BarChart3, soon: true },
-  { href: "/alerts", label: "Alerts", icon: Bell, soon: true },
+  { href: "/workers", label: "Workers", icon: Cpu },
+  { href: "/benchmarks", label: "Benchmarks", icon: BarChart3 },
+  { href: "/alerts", label: "Alerts", icon: Bell },
 ];
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, clearSession } = useAuthStore();
+  const signalRState = useSignalRStore((s) => s.state);
   const [apiStatus, setApiStatus] = useState<"ok" | "down" | "checking">("checking");
+  const [telemetryStatus, setTelemetryStatus] = useState<"ok" | "degraded" | "down" | "checking">(
+    "checking",
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +49,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
         if (!cancelled) setApiStatus("ok");
       } catch {
         if (!cancelled) setApiStatus("down");
+      }
+      try {
+        const health = await telemetryHealth();
+        if (!cancelled) setTelemetryStatus(health.status === "ok" ? "ok" : "degraded");
+      } catch {
+        if (!cancelled) setTelemetryStatus("down");
       }
     };
     void check();
@@ -76,22 +88,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
             return (
               <Link
                 key={item.href}
-                href={item.soon ? "#" : item.href}
-                aria-disabled={item.soon}
-                onClick={item.soon ? (e) => e.preventDefault() : undefined}
+                href={item.href}
                 className={`flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
                   active
                     ? "bg-cf-surface-raised font-medium text-cf-text"
                     : "text-cf-text-secondary hover:bg-cf-surface-hover hover:text-cf-text"
-                } ${item.soon ? "cursor-not-allowed opacity-50" : ""}`}
+                }`}
               >
                 <Icon className="h-4 w-4" />
                 {item.label}
-                {item.soon && (
-                  <span className="ml-auto rounded-full bg-cf-surface-raised px-1.5 py-0.5 text-[10px] font-medium text-cf-text-faint">
-                    Soon
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -133,6 +138,68 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 }`}
               />
               API {apiStatus === "ok" ? "connected" : apiStatus === "down" ? "unreachable" : "checking"}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
+                telemetryStatus === "ok"
+                  ? "border-cf-border bg-cf-surface text-cf-success"
+                  : telemetryStatus === "degraded"
+                    ? "border-cf-border bg-cf-surface text-cf-warning"
+                    : telemetryStatus === "down"
+                      ? "border-cf-border bg-cf-surface text-cf-error"
+                      : "border-cf-border bg-cf-surface text-cf-text-muted"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  telemetryStatus === "ok"
+                    ? "bg-cf-success"
+                    : telemetryStatus === "degraded"
+                      ? "bg-cf-warning"
+                      : telemetryStatus === "down"
+                        ? "bg-cf-error"
+                        : "bg-cf-text-muted"
+                }`}
+              />
+              Telemetry{" "}
+              {telemetryStatus === "ok"
+                ? "connected"
+                : telemetryStatus === "degraded"
+                  ? "degraded"
+                  : telemetryStatus === "down"
+                    ? "unreachable"
+                    : "checking"}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
+                signalRState === "connected"
+                  ? "border-cf-border bg-cf-surface text-cf-success"
+                  : signalRState === "unauthorized" || signalRState === "failed"
+                    ? "border-cf-border bg-cf-surface text-cf-error"
+                    : "border-cf-border bg-cf-surface text-cf-text-muted"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  signalRState === "connected"
+                    ? "animate-pulse bg-cf-success"
+                    : signalRState === "unauthorized" || signalRState === "failed"
+                      ? "bg-cf-error"
+                      : "bg-cf-text-muted"
+                }`}
+              />
+              Live{" "}
+              {signalRState === "connected"
+                ? "connected"
+                : signalRState === "connecting"
+                  ? "connecting"
+                  : signalRState === "reconnecting"
+                    ? "reconnecting"
+                    : signalRState === "unauthorized"
+                      ? "unauthorized"
+                      : signalRState === "failed"
+                        ? "failed"
+                        : "idle"}
             </span>
             <Link
               href="/jobs/new"
