@@ -40,7 +40,7 @@ export function useJobTelemetry(jobId: string) {
   const timelineQuery = useQuery({
     queryKey: ["telemetry-timeline", jobId],
     queryFn: () => getTelemetryTimeline(jobId),
-    refetchInterval: (query) => {
+    refetchInterval: () => {
       const job = jobQuery.data;
       const live = useSignalRStore.getState().state === "connected";
       if (live) return false;

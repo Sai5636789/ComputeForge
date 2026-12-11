@@ -79,14 +79,41 @@ Per-task progress is monotonic (watermarked): a late or duplicate
 Recovery after a restart: the store is in-memory, not durable
 storage. On startup the consumer seeds every job from Django
 (`GET /api/v1/jobs`, then tasks/events/result per job) using a
-dedicated service user (`TELEMETRY_SERVICE_USER_EMAIL` /
-`TELEMETRY_SERVICE_USER_PASSWORD` — must exist in Django). Seeding
+dedicated service user. The credentials come from the environment as
+`Telemetry__ServiceUserEmail` / `Telemetry__ServiceUserPassword`
+(double underscores — that is how ASP.NET Core binds the
+`Telemetry:ServiceUserEmail` configuration keys; the earlier
+single-underscore names `TELEMETRY_SERVICE_USER_EMAIL` /
+`TELEMETRY_SERVICE_USER_PASSWORD` never bound, so seeding silently
+never ran until the names were corrected). Seeding
 never overwrites live state: task details are filled only when the
 task has no live state, status/timestamps only when the projection
 is fresh, and seed events are deduplicated by event id. Alerts are
 regenerated from the seeded history (deduplicated by source event
 id), so a restart does not lose the `JobFailed` alert for an
 already-failed job.
+
+Two real seeding bugs were found and fixed during final integration.
+First, the environment-variable names above (single underscores never
+bound). Second, even with correct names the login failed with HTTP
+400 — the response was exactly 207 bytes, the both-fields-required
+validation body — although the credentials were correct. The cause:
+`PostAsJsonAsync` streams `JsonContent` with `Transfer-Encoding:
+chunked`, and Django's dev server (wsgiref) does not decode chunked
+request bodies, so Django saw an empty body. `DjangoClient.LoginAsync`
+now serializes to a string first and sends `StringContent`, which
+sets `Content-Length`. (Gunicorn in the cluster handles chunked
+bodies; this is the only POST the service makes to Django.) Verified
+after the fix: a job submitted as the service user was restored
+after a restart — log `Seeded 1 jobs from Django`,
+`/health` `trackedJobs: 1`, and its summary returned real data.
+
+One scoping limit remains: seeding lists jobs through the service
+user's own token, so it restores only jobs the service user owns.
+Alerts and projections for other users' jobs are lost on a telemetry
+restart and return only as new live events flow; the on-demand
+per-job enrichment from Django (using the caller's token) still
+covers individual job loads.
 
 Two gaps the seed covers, by design:
 

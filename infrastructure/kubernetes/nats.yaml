@@ -41,6 +41,12 @@ spec:
         app.kubernetes.io/part-of: computeforge
         app.kubernetes.io/component: nats
     spec:
+      # NATS image runs as root by default; runAsNonRoot is intentionally
+      # NOT set here (unverified against the image) — seccomp + dropped
+      # capabilities only. Revisit if the image gains a non-root user.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: nats
           image: nats:2.11-alpine
@@ -66,6 +72,11 @@ spec:
             limits:
               cpu: 250m
               memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           readinessProbe:
             httpGet:
               path: /healthz

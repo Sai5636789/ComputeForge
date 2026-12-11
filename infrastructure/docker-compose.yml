@@ -77,6 +77,29 @@ services:
         condition: service_started
     command: ["python", "manage.py", "consume_events"]
 
+  # Rust orchestrator: consumes job commands, partitions workloads,
+  # creates Kubernetes Jobs, monitors execution, aggregates results.
+  # In Compose there is no cluster, so jobs fail honestly with
+  # kubernetes_unavailable (same as the local no-cluster stack) — but
+  # the service must be present or submitted jobs sit in QUEUED forever
+  # and no lifecycle events are ever published. Added in the final integration audit.
+  orchestrator:
+    build:
+      context: ../orchestrator
+      dockerfile: Dockerfile
+    environment:
+      NATS_URL: "nats://nats:4222"
+      NATS_STREAM_JOBS: "COMPUTE_JOBS"
+      NATS_STREAM_EVENTS: "COMPUTE_EVENTS"
+      WORKER_NAMESPACE: "computeforge-workers"
+      WORKER_IMAGE: "computeforge/worker:latest"
+      HEALTH_PORT: "8081"
+    ports:
+      - "8081:8081"
+    depends_on:
+      nats:
+        condition: service_healthy
+
   telemetry:
     build:
       context: ../telemetry-service
@@ -87,8 +110,12 @@ services:
       Django__BaseUrl: "http://django:8000"
       Orchestrator__BaseUrl: "http://orchestrator:8081"
       JWT_SECRET_KEY: "change-me-to-a-long-random-string"
-      TELEMETRY_SERVICE_USER_EMAIL: "telemetry@computeforge.local"
-      TELEMETRY_SERVICE_USER_PASSWORD: "change-me-to-a-long-random-string"
+      # Double underscores are required: ASP.NET Core binds
+      # Telemetry:ServiceUserEmail from Telemetry__ServiceUserEmail.
+      # The old single-underscore names never bound, so Django seeding
+      # silently never ran (found in the final integration audit).
+      Telemetry__ServiceUserEmail: "telemetry@computeforge.local"
+      Telemetry__ServiceUserPassword: "change-me-to-a-long-random-string"
       Frontend__Origins__0: "http://127.0.0.1:3000"
       Frontend__Origins__1: "http://localhost:3000"
     ports:

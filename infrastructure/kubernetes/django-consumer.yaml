@@ -1,0 +1,59 @@
+# Django lifecycle consumer (control plane, second process).
+#
+# Applies orchestrator lifecycle/result events from NATS JetStream to the
+# authoritative job records in PostgreSQL. Without this Deployment, jobs
+# in a cluster never leave QUEUED/SCHEDULING: the orchestrator publishes
+# events, but nothing applies them. The local Compose stack has the
+# equivalent `django-consumer` service; this is the Kubernetes half that
+# was missing until the final integration audit.
+#
+# No HTTP probes: the consumer has no HTTP endpoint. It exits non-zero
+# on an unrecoverable startup error and Kubernetes restarts it; the
+# consumer reconnects to NATS with backoff and resumes from its durable
+# consumer position, so a restart replays nothing already applied
+# (ProcessedEvent dedup).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: django-consumer
+  namespace: computeforge-system
+  labels:
+    app.kubernetes.io/part-of: computeforge
+    app.kubernetes.io/component: django-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: django-consumer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: computeforge
+        app.kubernetes.io/component: django-consumer
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: django-consumer
+          image: computeforge/api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "manage.py", "consume_events"]
+          envFrom:
+            - configMapRef:
+                name: django-config
+            - secretRef:
+                name: django-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

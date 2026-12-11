@@ -1,32 +1,22 @@
 #!/usr/bin/env bash
-# Build the service images and load them into the k3d cluster, then apply
-# the manifests. Run from the repository root.
+# Apply the Kubernetes manifests and wait for the rollouts.
+# Run from the repository root, after ./scripts/create-cluster.sh,
+# ./scripts/build-images.sh and ./scripts/load-images.sh. Run on the
+# Mac (needs kubectl + a cluster); NOT runnable in the Linux VM used
+# for development here (Docker is blocked there).
+#
+# The Django Deployment runs migrations in an init container before
+# the API starts. The django-consumer Deployment applies orchestrator
+# events to the database; without it, jobs never complete.
 set -euo pipefail
 
-CLUSTER_NAME="${CLUSTER_NAME:-computeforge}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
-if ! command -v k3d >/dev/null 2>&1; then
-  echo "k3d is not installed. Install it first: https://k3d.io/stable/#installation" >&2
+if ! command -v kubectl >/dev/null 2>&1; then
+  echo "kubectl is not installed." >&2
   exit 1
 fi
-
-IMAGES=(
-  "computeforge/api-gateway:latest api-gateway"
-  "computeforge/orchestrator:latest orchestrator"
-  "computeforge/worker:latest compute-engine"
-  "computeforge/frontend:latest frontend"
-)
-
-for entry in "${IMAGES[@]}"; do
-  image="${entry%% *}"
-  context="${entry##* }"
-  echo "==> Building ${image} from ${context}/"
-  docker build -t "${image}" "${context}"
-  echo "==> Loading ${image} into cluster ${CLUSTER_NAME}"
-  k3d image import "${image}" -c "${CLUSTER_NAME}"
-done
 
 echo "==> Applying manifests"
 kubectl apply -k infrastructure/kubernetes
@@ -35,9 +25,12 @@ echo "==> Waiting for rollouts"
 kubectl -n computeforge-system rollout status statefulset/postgres --timeout=120s
 kubectl -n computeforge-system rollout status statefulset/nats --timeout=120s
 kubectl -n computeforge-system rollout status deployment/django --timeout=180s
+kubectl -n computeforge-system rollout status deployment/django-consumer --timeout=120s
 kubectl -n computeforge-system rollout status deployment/orchestrator --timeout=120s
+kubectl -n computeforge-system rollout status deployment/telemetry --timeout=120s
 kubectl -n computeforge-system rollout status deployment/frontend --timeout=180s
 
 echo "Done. Port-forward the API and UI:"
 echo "  kubectl -n computeforge-system port-forward svc/django 8000:8000"
 echo "  kubectl -n computeforge-system port-forward svc/frontend 3000:3000"
+echo "Check status with: ./scripts/status.sh"

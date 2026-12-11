@@ -34,7 +34,10 @@ export default function NewJobPage() {
     queryKey: ["algorithms"],
     queryFn: () => apiFetch<{ algorithms: Algorithm[] }>("/api/v1/algorithms"),
   });
-  const algorithms = algorithmsQuery.data?.algorithms ?? [];
+  const algorithms = useMemo(
+    () => algorithmsQuery.data?.algorithms ?? [],
+    [algorithmsQuery.data],
+  );
 
   const selectedAlgorithm = useMemo(
     () => algorithms.find((a) => a.id === algorithm),

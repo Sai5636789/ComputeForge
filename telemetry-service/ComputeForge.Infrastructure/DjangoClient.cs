@@ -7,6 +7,7 @@
 
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
@@ -76,9 +77,20 @@ public sealed class DjangoClient
     {
         try
         {
-            using var response = await _http.PostAsJsonAsync(
-                $"{_baseUrl}/api/v1/auth/login",
-                new { email, password }, ct);
+            // Serialize to a string first and send StringContent, which
+            // sets Content-Length. PostAsJsonAsync streams JsonContent
+            // with Transfer-Encoding: chunked, and Django's dev server
+            // (wsgiref) does not decode chunked request bodies — the
+            // login then fails with a 400 "both fields required" even
+            // though the credentials are correct. (Gunicorn in the
+            // cluster handles chunked bodies, but local dev runs
+            // runserver, and this is the only POST the service makes
+            // to Django.) Found in the final integration audit: the 400 response
+            // was exactly 207 bytes, the both-fields-required body.
+            var json = JsonSerializer.Serialize(new { email, password });
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await _http.PostAsync(
+                $"{_baseUrl}/api/v1/auth/login", content, ct);
             if (!response.IsSuccessStatusCode)
             {
                 return null;

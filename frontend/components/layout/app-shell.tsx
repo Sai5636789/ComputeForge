@@ -13,7 +13,6 @@ import {
   LogOut,
   Play,
   Plus,
-  Settings,
   Zap,
 } from "lucide-react";
 
