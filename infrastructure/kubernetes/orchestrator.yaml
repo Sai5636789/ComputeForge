@@ -1,8 +1,8 @@
 # Rust orchestrator — watches NATS job commands and provisions C++ workers
 # as Kubernetes Jobs in the computeforge-workers namespace.
 # RBAC is deliberately narrow: the orchestrator may manage Jobs and read
-# Pods in the worker namespace only, and may read (not create) Jobs
-# cluster-wide for status lookups it does not yet need.
+# Pods in the worker namespace only. There is no ClusterRole or
+# cluster-wide grant.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -68,6 +68,10 @@ spec:
         app.kubernetes.io/component: orchestrator
     spec:
       serviceAccountName: orchestrator
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: orchestrator
           image: computeforge/orchestrator:latest
@@ -113,3 +117,8 @@ spec:
             limits:
               cpu: 250m
               memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

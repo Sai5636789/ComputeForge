@@ -6,6 +6,7 @@ resources:
   - postgres.yaml
   - nats.yaml
   - django.yaml
+  - django-consumer.yaml
   - orchestrator.yaml
   - telemetry.yaml
   - frontend.yaml

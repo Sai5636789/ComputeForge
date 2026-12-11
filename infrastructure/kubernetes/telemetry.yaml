@@ -5,11 +5,17 @@
 # docs/telemetry.md. The service needs no RBAC: it talks to NATS,
 # Django, and the orchestrator over HTTP/NATS only.
 #
-# The service user (TELEMETRY_SERVICE_USER_EMAIL/PASSWORD) must exist
+# The service user (Telemetry__ServiceUserEmail/Password) must exist
 # in Django: it is used only to read authoritative job records for
 # restart recovery. Create it before deploying, e.g. via the Django
 # admin or `manage.py shell`. JWT_SECRET_KEY must be the same value
 # Django signs with.
+#
+# NOTE: the names use double underscores on purpose. ASP.NET Core binds
+# `Telemetry:ServiceUserEmail` from the env var
+# `Telemetry__ServiceUserEmail`; the old single-underscore names
+# (TELEMETRY_SERVICE_USER_EMAIL) never bound, so startup seeding from
+# Django silently never ran. Do not rename these back.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -40,10 +46,11 @@ type: Opaque
 stringData:
   # Replace both values before applying: the JWT secret must match
   # Django's JWT_SECRET_KEY, and the password must match the
-  # telemetry service user in Django.
+  # telemetry service user in Django. The double underscores are
+  # required (see the note at the top of this file).
   JWT_SECRET_KEY: "change-me-to-a-long-random-string"
-  TELEMETRY_SERVICE_USER_EMAIL: "telemetry@computeforge.local"
-  TELEMETRY_SERVICE_USER_PASSWORD: "change-me-to-a-long-random-string"
+  Telemetry__ServiceUserEmail: "telemetry@computeforge.local"
+  Telemetry__ServiceUserPassword: "change-me-to-a-long-random-string"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -64,6 +71,10 @@ spec:
         app.kubernetes.io/part-of: computeforge
         app.kubernetes.io/component: telemetry
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: telemetry
           image: computeforge/telemetry:latest
@@ -95,6 +106,11 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
 ---
 apiVersion: v1
 kind: Service

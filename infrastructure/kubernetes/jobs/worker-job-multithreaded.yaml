@@ -23,6 +23,10 @@ metadata:
     computeforge.io/job-id: 11111111-1111-4111-8111-111111111111
     computeforge.io/task-id: 33333333-3333-4333-8333-333333333333
 spec:
+  # Finished Jobs are garbage-collected 1h after they finish (the
+  # orchestrator reads the RESULT from pod logs within seconds, and the
+  # Rust Job builder sets the same TTL on generated Jobs).
+  ttlSecondsAfterFinished: 3600
   backoffLimit: 2
   activeDeadlineSeconds: 300
   template:
@@ -38,7 +42,6 @@ spec:
       restartPolicy: Never
       securityContext:
         runAsNonRoot: true
-        allowPrivilegeEscalation: false
         seccompProfile:
           type: RuntimeDefault
       containers:

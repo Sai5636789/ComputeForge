@@ -167,6 +167,13 @@ pub fn build_worker_job(
             ..Default::default()
         },
         spec: Some(JobSpec {
+            // Finished worker Jobs are garbage-collected by the cluster
+            // one hour after they finish. The monitor polls every 2s and
+            // reads the RESULT from pod logs within seconds of success,
+            // so 3600s can never delete a Job whose result is unread.
+            // Without this, completed Jobs accumulate in the worker
+            // namespace forever (resource leak).
+            ttl_seconds_after_finished: Some(3600),
             backoff_limit: Some(request.max_retries() as i32),
             active_deadline_seconds: Some(request.timeout_seconds() as i64),
             template: PodTemplateSpec {
@@ -478,6 +485,7 @@ mod tests {
         let spec = job.spec.unwrap();
         assert_eq!(spec.backoff_limit, Some(2));
         assert_eq!(spec.active_deadline_seconds, Some(300));
+        assert_eq!(spec.ttl_seconds_after_finished, Some(3600));
         let template = spec.template;
         let pod_spec = template.spec.unwrap();
         assert_eq!(pod_spec.restart_policy.as_deref(), Some("Never"));

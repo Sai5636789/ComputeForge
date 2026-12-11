@@ -80,6 +80,15 @@ published. The Django consumer routes `JOB_CANCELLED` through
 `CANCELLING` (`RUNNING -> CANCELLED` is not a legal transition) and
 cancels open tasks.
 
+Completed Jobs are cleaned up by Kubernetes itself:
+`ttl_seconds_after_finished: 3600` is set on every worker Job the
+orchestrator builds (and on the example Job manifests), so finished
+Jobs and their pods disappear an hour after completion, after the
+result has been safely persisted. The monitor only deletes Jobs
+explicitly on cancellation; without the TTL, completed Jobs would
+accumulate in the worker namespace indefinitely (found in the final
+integration audit).
+
 ## Failure modes (all recorded, never swallowed)
 
 | Failure | Behaviour |

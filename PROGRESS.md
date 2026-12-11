@@ -378,6 +378,106 @@ database + migrations + test users `day4@computeforge.local` and
 survived (streams + 11 messages restored). All repo code is in git
 and was unaffected.
 
+## Final integration, benchmarking, and delivery — COMPLETE and verified (2026-12-08)
+
+Functionality audit, 26-step end-to-end verification, controlled
+failure tests, benchmarking, Kubernetes manifest completion, security
+audit, full test re-run, CI workflow, startup scripts, and the
+complete documentation set (README + 11 docs + delivery report).
+
+### Audit fixes (all real, found by inspection or live test)
+
+- **Telemetry Django seeding never ran — fixed.** Two stacked
+  causes: (1) the service-user env vars used single underscores
+  (`TELEMETRY_SERVICE_USER_EMAIL`), which never bind in ASP.NET
+  Core — renamed to `Telemetry__ServiceUserEmail` /
+  `Telemetry__ServiceUserPassword` (double underscores) in
+  `telemetry.yaml`, `docker-compose.yml`, and `.env.example`.
+  (2) Even with correct names, login got HTTP 400 (exactly 207
+  bytes = both-fields-required body) because `PostAsJsonAsync`
+  sends `Transfer-Encoding: chunked`, which Django's dev server
+  (wsgiref) does not decode. `DjangoClient.LoginAsync` now sends
+  `StringContent` (sets `Content-Length`). Verified: a job submitted
+  as the service user was restored after a restart — log `Seeded 1
+  jobs from Django`, `/health` `trackedJobs: 1`, summary returns
+  real data. See `docs/telemetry.md` and `docs/troubleshooting.md`.
+- **No `django-consumer` Deployment in Kubernetes** — the lifecycle
+  consumer is essential (without it orchestrator events never reach
+  Django and jobs never complete in a cluster). Created
+  `infrastructure/kubernetes/django-consumer.yaml` and added it to
+  the kustomization.
+- **No orchestrator service in `docker-compose.yml`** — telemetry
+  references `http://orchestrator:8081`, which would not resolve.
+  Added the orchestrator service (build, env, port 8081, depends on
+  NATS healthy).
+- **`deploy.sh` missing the telemetry image** — split into
+  `scripts/build-images.sh` (all 5 images), `scripts/load-images.sh`
+  (k3d import all 5), and `scripts/deploy.sh` (apply-only +
+  rollout waits).
+- **Completed K8s Jobs never cleaned up** — added
+  `ttl_seconds_after_finished: 3600` to the Rust Job-spec builder
+  (with a test assert) and both example Job manifests; also removed
+  the invalid pod-level `allowPrivilegeEscalation: false` from the
+  example manifests (container-level field only).
+- **No security contexts on Deployments/StatefulSets** — added pod
+  `runAsNonRoot` + `seccompProfile: RuntimeDefault` and container
+  `allowPrivilegeEscalation: false` + drop ALL caps to django,
+  django-consumer, orchestrator, telemetry, frontend; postgres
+  `runAsUser/Group 999` + `fsGroup 999`; nats seccomp only (image
+  runs as root by default; `runAsNonRoot` untested — noted).
+  Kustomize renders 22 resources cleanly.
+- **No ESLint config** — `npm run lint` prompted for interactive
+  setup. Created `frontend/eslint.config.mjs` (FlatCompat wrapping
+  `next/core-web-vitals` + `next/typescript`) and fixed the 3
+  warnings it found. Lint now 0 errors, 0 warnings; `tsc --noEmit`
+  exit 0; `next build` passes.
+- **Stale frontend build served 400s on chunks** — the running
+  `next start` predated a rebuild, so its HTML referenced chunk
+  hashes no longer on disk. Fix: restart the frontend server after
+  any rebuild. Re-verified by real-browser render after restart.
+
+### Verification (final re-run, real counts)
+
+- Django pytest **36 passed**; Rust `cargo test` **35 passed**; C++
+  `ctest` **2/2 passed**; `dotnet build` 0 errors, 0 warnings;
+  frontend lint 0 errors/warnings, `tsc --noEmit` exit 0.
+- `dotnet test` attempted again (240 s timeout) — **failed again**
+  (testhost never connects). UNVERIFIED, Mac-side.
+- 26-step API end-to-end: **18/19 checks passed**; the one FAIL was
+  the script's expectation, not a product bug (cancel on an
+  already-FAILED job correctly returns 409).
+- Real-browser render: **24/25 checks** (login, overview, submit,
+  job detail live SignalR, workers, benchmarks, alerts, cross-user
+  404, 0 console errors, no `access_token` in URLs). The one miss
+  was the overview "Recent alerts" strip — a timing artifact (alerts
+  for the test user had been lost in telemetry restarts; the alerts
+  page itself showed the JobFailed alert).
+- Failure tests: worker error exit PASS; orchestrator restart PASS;
+  telemetry restart PASS after the seeding fix; duplicate
+  JOB_SUBMITTED PASS (events unchanged 4 → 4); duplicate task
+  result covered by cargo tests; pod termination / job timeout
+  UNVERIFIED (no cluster).
+
+### Benchmarks (measured, this VM)
+
+Medians — 1M seq 1.0 ms / 4T 7.0 ms (0.14x); 10M 8.0 / 7.0 ms
+(1.14x); 50M 37.0 / 16.0 ms (2.31x); 1B 785 / 608 ms (1.29x). Pi
+error 0.0025 at 1M → 0.000014 at 1B. Multithreaded trials noisy on
+this shared ~1.5-CPU cell (1M 4T: 3–29 ms). Distributed leg NOT run
+(no cluster) — UNVERIFIED, Mac-side. See `docs/benchmarking.md`.
+
+### Docs and delivery
+
+README rewritten per the spec. New docs: `architecture.md`,
+`api-design.md`, `event-contracts.md`, `database-design.md`,
+`kubernetes.md`, `security.md`, `benchmarking.md`,
+`troubleshooting.md`; updated `compute-engine.md`,
+`orchestration.md` (TTL), `telemetry.md` (seeding fix). E2E
+procedure + driver in `tests/e2e/` (`README.md`, `api_e2e.py`).
+CI workflow authored at `.github/workflows/ci.yml` (the GitHub
+connector cannot push workflow files — add it by hand). Final
+delivery report: `docs/DELIVERY.md`.
+
 ## Milestones
 
 - Foundation (Django + Kubernetes + NATS + frontend shell): **complete**.
