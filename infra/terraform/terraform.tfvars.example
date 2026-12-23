@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored) and adjust. Costs money once applied.
+aws_region          = "us-east-1"
+cluster_name        = "computeforge"
+kubernetes_version  = "1.30"
+node_instance_types = ["t3.large"]
+node_desired_size   = 2

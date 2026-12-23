@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: django
+    kubernetes_sd_configs: [{ role: pod, namespaces: { names: [computeforge-system] } }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app], regex: django, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: "$1:8000" }
+  - job_name: telemetry
+    kubernetes_sd_configs: [{ role: pod, namespaces: { names: [computeforge-system] } }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app], regex: telemetry, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: "$1:5000" }
+  - job_name: otel-collector
+    static_configs: [{ targets: ["otel-collector.monitoring.svc:8888"] }]

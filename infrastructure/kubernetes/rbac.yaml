@@ -1,0 +1,32 @@
+# Least-privilege RBAC. The orchestrator keeps its existing Job-management
+# role in orchestrator.yaml; these add a read-only viewer and a worker SA
+# with no API permissions at all.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: computeforge-viewer, namespace: computeforge-system }
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: computeforge-viewer, namespace: computeforge-system }
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, configmaps]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: computeforge-viewer, namespace: computeforge-system }
+subjects: [{ kind: ServiceAccount, name: computeforge-viewer, namespace: computeforge-system }]
+roleRef: { kind: Role, name: computeforge-viewer, apiGroup: rbac.authorization.k8s.io }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: compute-worker, namespace: computeforge-workers }
+automountServiceAccountToken: false

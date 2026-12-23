@@ -1,0 +1,30 @@
+# Intended topic layout if job events ever move from NATS to Kafka.
+# Nothing creates these topics today.
+topics:
+  - name: computeforge.jobs.submitted
+    partitions: 6
+    replication_factor: 3
+    retention_ms: 604800000        # 7d
+    key: job_id
+  - name: computeforge.jobs.lifecycle
+    partitions: 6
+    replication_factor: 3
+    retention_ms: 604800000
+    key: job_id
+  - name: computeforge.results
+    partitions: 6
+    replication_factor: 3
+    retention_ms: 2592000000       # 30d
+    key: job_id
+  - name: computeforge.dlq
+    partitions: 1
+    replication_factor: 3
+    retention_ms: 2592000000
+    key: job_id
+consumer_groups:
+  - name: orchestrator
+    topics: [computeforge.jobs.submitted]
+    enable_auto_commit: false      # ack only after durable acceptance
+  - name: telemetry
+    topics: [computeforge.jobs.lifecycle, computeforge.results]
+    enable_auto_commit: false

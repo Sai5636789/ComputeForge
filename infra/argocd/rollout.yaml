@@ -1,0 +1,27 @@
+# Argo Rollouts canary for the Django API. Requires the Argo Rollouts
+# controller installed in the cluster; this manifest alone does nothing.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: { name: django, namespace: computeforge-system }
+spec:
+  replicas: 4
+  selector: { matchLabels: { app: django } }
+  template:
+    metadata: { labels: { app: django } }
+    spec:
+      containers:
+        - name: django
+          image: computeforge/api-gateway:latest
+          ports: [{ containerPort: 8000, name: http }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+  strategy:
+    canary:
+      canaryService: django-canary
+      stableService: django
+      steps:
+        - setWeight: 10
+        - pause: { duration: 5m }
+        - analysis: { templates: [{ templateName: django-success-rate }] }
+        - setWeight: 50
+        - pause: { duration: 5m }
+        - setWeight: 100

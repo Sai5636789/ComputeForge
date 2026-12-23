@@ -1,0 +1,12 @@
+{{- range $name, $svc := .Values.services }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Values.namespace }}
+  labels: { app: {{ $name }}, app.kubernetes.io/part-of: computeforge }
+spec:
+  selector: { app: {{ $name }} }
+  ports: [{ name: http, port: {{ $svc.port }}, targetPort: http }]
+---
+{{- end }}

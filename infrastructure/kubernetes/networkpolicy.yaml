@@ -1,0 +1,41 @@
+# Default-deny in both namespaces, then explicit allows. Requires a CNI
+# that enforces NetworkPolicy (Calico/Cilium; kindnet does not enforce).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny, namespace: computeforge-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-app-traffic, namespace: computeforge-system }
+spec:
+  podSelector:
+    matchExpressions: [{ key: app, operator: In, values: [django, telemetry, frontend] }]
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+    - from: [{ podSelector: {} }]
+  egress:
+    - to: [{ podSelector: {} }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny, namespace: computeforge-workers }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    # Workers only talk back to NATS in the system namespace.
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: computeforge-system } }
+          podSelector: { matchLabels: { app: nats } }
+      ports: [{ protocol: TCP, port: 4222 }]

@@ -1,0 +1,18 @@
+groups:
+  - name: computeforge
+    rules:
+      - alert: DjangoHighErrorRate
+        expr: sum(rate(http_requests_total{service="django",code=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{service="django"}[5m])), 1) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Django 5xx rate above 5% for 5m" }
+      - alert: DjangoDown
+        expr: up{job="django"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "Django scrape target down" }
+      - alert: WorkerJobsFailing
+        expr: increase(kube_job_status_failed{namespace="computeforge-workers"}[15m]) > 3
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "More than 3 worker Jobs failed in 15m" }

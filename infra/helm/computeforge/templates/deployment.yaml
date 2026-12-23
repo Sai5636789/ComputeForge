@@ -1,0 +1,32 @@
+{{- range $name, $svc := .Values.services }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Values.namespace }}
+  labels: { app: {{ $name }}, {{- include "computeforge.labels" $ | nindent 4 }} }
+spec:
+  replicas: {{ $svc.replicas }}
+  selector: { matchLabels: { app: {{ $name }} } }
+  template:
+    metadata:
+      labels: { app: {{ $name }}, app.kubernetes.io/part-of: computeforge }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "{{ $svc.port }}" }
+    spec:
+      serviceAccountName: computeforge
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: {{ $name }}
+          image: "{{ $svc.image }}:{{ $svc.tag }}"
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          ports: [{ containerPort: {{ $svc.port }}, name: http }]
+          resources: {{- toYaml $svc.resources | nindent 12 }}
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 15
+---
+{{- end }}

@@ -1,0 +1,8 @@
+# CONFIG EXAMPLE ONLY — no Datadog account/key, agent not running.
+# Helm values shape for datadog/datadog if an account ever exists.
+datadog:
+  apiKeyExistingSecret: datadog-api-key  # placeholder, does not exist
+  site: datadoghq.com
+  apm: { enabled: true }
+  logs: { enabled: true, containerCollectAll: false }
+  tags: ["project:computeforge"]
