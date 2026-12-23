@@ -1,0 +1,7 @@
+# CONFIG EXAMPLE ONLY — no Splunk instance/token, nothing is sent.
+# OpenTelemetry exporter shape for Splunk HEC if an account ever exists.
+exporters:
+  splunk_hec:
+    token: "REPLACE_WITH_HEC_TOKEN"
+    endpoint: "https://splunk.example.com:8088/services/collector"
+    source: computeforge

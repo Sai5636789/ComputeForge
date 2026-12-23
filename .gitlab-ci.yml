@@ -1,0 +1,35 @@
+# GitLab CI mirror of the local checks. Runs on GitLab runners only;
+# nothing here executes from GitHub.
+stages: [validate, test, build]
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+validate-infra:
+  stage: validate
+  image: python:3.12-slim
+  before_script: [pip install --quiet pyyaml]
+  script: [python3 scripts/validate-infra.py]
+
+quant-tests:
+  stage: test
+  image: gcc:13
+  script:
+    - g++ -std=c++20 -O2 -I quant-engine/include quant-engine/src/black_scholes.cpp quant-engine/src/order_book.cpp quant-engine/tests/quant_tests.cpp -o quant_tests
+    - ./quant_tests
+    - g++ -std=c++20 -O2 -I quant-engine/include quant-engine/src/black_scholes.cpp quant-engine/src/order_book.cpp quant-engine/benchmarks/quant_benchmark.cpp -o quant_benchmark
+    - ./quant_benchmark
+
+python-tests:
+  stage: test
+  image: python:3.12-slim
+  before_script: [pip install --quiet pytest]
+  script: [python3 -m pytest services/grpc-python/test_pricing_stub.py -q]
+
+build-images:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  rules: [{ if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH' }]
+  script:
+    - docker build -t computeforge/api-gateway:$CI_COMMIT_SHORT_SHA api-gateway
+    - docker build -t computeforge/compute-engine:$CI_COMMIT_SHORT_SHA compute-engine

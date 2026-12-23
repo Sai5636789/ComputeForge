@@ -1,0 +1,30 @@
+namespace: computeforge-system
+imagePullPolicy: IfNotPresent
+services:
+  django:
+    image: computeforge/api-gateway
+    tag: latest
+    replicas: 2
+    port: 8000
+    resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { cpu: "1", memory: 1Gi } }
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, targetCPU: 70 }
+  telemetry:
+    image: computeforge/telemetry
+    tag: latest
+    replicas: 2
+    port: 5000
+    resources: { requests: { cpu: 250m, memory: 256Mi }, limits: { cpu: "1", memory: 512Mi } }
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, targetCPU: 70 }
+  frontend:
+    image: computeforge/frontend
+    tag: latest
+    replicas: 2
+    port: 3000
+    resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 70 }
+serviceAccount:
+  create: true
+  annotations: {}
+  # On EKS/IRSA set e.g. eks.amazonaws.com/role-arn: arn:aws:iam::<acct>:role/computeforge-orchestrator-irsa
+networkPolicy:
+  enabled: true

@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package computeforge.v1;
+
+// Pricing/order-book API over the quant engine. Contract only until a
+// server is deployed; see services/grpc-python for the reference stub.
+service PricingService {
+  rpc PriceEuropean(PriceRequest) returns (PriceResponse);
+  rpc MonteCarloEuropean(MonteCarloRequest) returns (MonteCarloResponse);
+}
+
+service OrderBookService {
+  rpc SubmitOrder(OrderRequest) returns (OrderResponse);
+  rpc CancelOrder(CancelRequest) returns (CancelResponse);
+}
+
+message PriceRequest {
+  double spot = 1;
+  double strike = 2;
+  double rate = 3;
+  double volatility = 4;
+  double maturity_years = 5;
+  bool is_call = 6;
+}
+
+message PriceResponse {
+  double price = 1;
+  double delta = 2;
+  double gamma = 3;
+  double vega = 4;
+  double theta = 5;
+  double rho = 6;
+}
+
+message MonteCarloRequest {
+  PriceRequest option = 1;
+  uint64 paths = 2;
+  uint64 seed = 3;
+}
+
+message MonteCarloResponse {
+  double price = 1;
+  double std_error = 2;
+  uint64 paths = 3;
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  BUY = 1;
+  SELL = 2;
+}
+
+message OrderRequest {
+  uint64 id = 1;
+  Side side = 2;
+  double price = 3;
+  uint64 qty = 4;
+  bool market = 5;
+}
+
+message Trade {
+  uint64 taker_id = 1;
+  uint64 maker_id = 2;
+  double price = 3;
+  uint64 qty = 4;
+}
+
+message OrderResponse { repeated Trade trades = 1; }
+message CancelRequest { uint64 id = 1; }
+message CancelResponse { bool cancelled = 1; }
